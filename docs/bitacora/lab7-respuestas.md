@@ -11,18 +11,30 @@ CÓMO SE RELLENA
 
 ## Parte B · C01 · Más sesiones no es más rendimiento
 1. ¿Cuántas llamadas por segundo y qué p95 tuviste con 1, 2 y 8 sesiones? ¿Qué número de sesiones recomiendas y por qué?
-Con 1 sesión la web atendió 5,2 llamadas/s con una p95 de 218,8 ms; con 8 sesiones, 11,0 llamadas/s y una p95 de 1 111,1 ms (C01_entender); con 2 sesiones, 11,1 llamadas/s y una p95 de 184 ms (C01_validar). Es decir, pasar de 2 a 8 sesiones no añadió ni una llamada por segundo, pero multiplicó por seis lo que espera el 5 % de usuarios más lentos. Recomiendo un pool de 2 sesiones, igual a CPU_COUNT: con 2 CPU solo pueden trabajar 2 sesiones a la vez, y cualquier sesión de más solo se pone a la cola.
-Evidencias: docs/bitacora/lab7/evidencia/casos/20261129T182723Z_C01_entender.txt y docs/bitacora/lab7/evidencia/casos/20261129T183403Z_C01_validar.txt
+
+Con 1 sesión salieron 5,2 llamadas por segundo y una p95 de 218,8 ms. Con 8 sesiones subió a 11 llamadas/s, pero la p95 se fue a 1111 ms. Con 2 sesiones saqué 11,1 llamadas/s y una p95 de 184 ms, o sea que con 2 la web atiende lo mismo que con 8 y los usuarios esperan unas seis veces menos. Yo dejaría el pool en 2 sesiones, que es lo que vale CPU_COUNT, porque más de 2 a la vez no pueden estar trabajando y el resto se queda esperando turno.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T182723Z_C01_entender.txt y docs/bitacora/lab7/evidencia/casos/20261129T183403Z_C01_validar.txt
+
 2. ¿Qué evento domina con 8 sesiones y qué significa en Oracle Free?
-Con 8 sesiones domina resmgr:cpu quantum, con 237 muestras (el 72,3 %), frente a 91 en CPU (C01_diagnosticar). El AAS fue de 7,9 con CPU_COUNT 2, así que había casi cuatro sesiones activas por CPU. En Oracle Free el gestor de recursos limita la instancia a 2 CPU, y resmgr:cpu quantum es el tiempo que una sesión pasa esperando su turno de CPU. No es trabajo, es cola: por eso la latencia se dispara mientras el throughput se queda en el doble que con 1 sesión.
+
+El que más sale con 8 sesiones es resmgr:cpu quantum, con 237 muestras de 328 (un 72,3 %). Las otras 91 son ON CPU. El AAS dio 7,9 y CPU_COUNT es 2, así que había casi 4 sesiones activas por cada CPU. En Oracle Free el gestor de recursos no deja usar más de 2 CPU, y ese evento es el tiempo que una sesión se pasa esperando a que le toque. Por eso la latencia subía tanto aunque el trabajo hecho fuera casi el mismo.
 Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T182802Z_C01_diagnosticar.txt
+
 3. Comprueba la ley de Little (N = X · R) con tus tres medidas.
-La ley de Little dice que N = X · R (sesiones = llamadas/s × tiempo medio en segundos). Con mis medidas (C01_observar): 1 sesión: 5,2 × 0,1873 s = 0,97 ≈ 1; 2 sesiones: 11,1 × 0,1785 s = 1,98 ≈ 2; 8 sesiones: 11,0 × 0,7194 s = 7,91 ≈ 8. Se cumple en las tres. La lectura importante está en la tercera: como X ya no puede crecer (está topado por las 2 CPU), meter más sesiones solo hace crecer R, que es la cola.
+
+Con los números de observar: con 1 sesión, 5,2 × 0,187 s da 0,97; con 2 sesiones, 11,1 × 0,1785 s da 1,98; con 8 sesiones, 11 × 0,719 s da 7,9. En los tres sale casi el número de sesiones, así que se cumple. Lo que más me llamó la atención fue el caso de 8: X no puede pasar de unas 11 llamadas/s por las 2 CPU, así que al meter más sesiones lo único que crece es R, el tiempo que pasa cada llamada esperando en la cola.
 Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T183404Z_C01_observar.txt
 
 ## Parte C · C03 · Literales y análisis completos
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).
+
+Con literales, las 5000 fichas tardaron 1900 ms (0,38 ms cada una) y hubo 5033 hard parses. Según diagnosticar, el 91 % de ese tiempo se fue en analizar las sentencias. Con la variable de enlace :id la misma carga bajó a 150 ms y 28 hard parses, y en la shared pool quedó un solo cursor en vez de 5000. Con CURSOR_SHARING = FORCE sobre la versión de literales tardó 210 ms, también con 28 hard parses. Esos 28 que quedan son de consultas internas de Oracle al diccionario, que tiene que volver a analizar porque cada prueba vacía antes la shared pool.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T185021Z_C03_diagnosticar.txt, docs/bitacora/lab7/evidencia/casos/20261129T185200Z_C03_validar.txt y docs/bitacora/lab7/evidencia/casos/20261129T185314Z_C03_observar.txt
+
 2. ¿Por qué FORCE es un puente y no la solución? ¿Qué ve el DBA en V$SQL que lo delata (FORCE_MATCHING_SIGNATURE)?
+
+FORCE sirve para salir del paso, pero la aplicación sigue igual de mal. La web manda 5000 textos distintos y Oracle tiene que cambiar el literal por una variable en cada uno, por eso tarda 210 ms y no 150 como con BIND. Además lo hace con todos los literales de la sesión, también con los que usa el optimizador para elegir el plan (por ejemplo un estado que casi nunca aparece), y ahí podría acabar eligiendo un plan peor. Y si se queda puesto, nadie se acuerda de arreglar el código. En V$SQL lo que me lo dejó claro fue ver 5000 SQL_ID distintos con EXECUTIONS = 1 y la misma FORCE_MATCHING_SIGNATURE (14573098645096361820). Con FORCE activado, el texto que guarda Oracle aparece con :"SYS_B_0" en lugar del número.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T185021Z_C03_diagnosticar.txt y docs/bitacora/lab7/evidencia/casos/20261129T185314Z_C03_observar.txt
 
 ## Parte C · C04 · El informe que se desborda a TEMP
 1. Bloques de TEMP, tipo de pasada y tiempo del informe antes y después. ¿Qué hacía el disparador de logon?
