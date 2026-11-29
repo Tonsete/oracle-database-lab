@@ -60,7 +60,14 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T190455Z_C07_entender.txt,
 
 ## Parte D · C08 · E-Rows frente a A-Rows
 1. Estimación y filas reales antes y después del grupo de columnas. ¿En qué línea del plan se separan por primera vez?
+
+Antes del grupo de columnas, el optimizador estimaba 3 clientes en Ciudad0042 y COM09 y en realidad había 56. Leyendo el plan de dentro afuera, la línea 4 (el índice por ciudad) estima 50 y salen 56, así que ahí va bien. La primera que se separa es la línea 3, el TABLE ACCESS de CLIENTE donde se aplica el filtro de comunidad: 3 estimadas y 56 reales. Las líneas 5 y 6 de PEDIDO estiman bien (unos 10 pedidos por cliente, 10 × 56 ≈ 599), pero los NESTED LOOPS de arriba heredan el error y estiman 30 y 28 filas cuando salen 599. Después de crear el grupo (CIUDAD, COMUNIDAD) y recoger estadísticas, la línea 3 estima 50 (reales 56) y las de arriba 500 y 496 (reales 599). El plan no cambió (sigue siendo el 2405883318) porque las tablas son pequeñas, pero la estimación pasó de fallar unas 19 veces a fallar un 10 %.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T191234Z_C08_diagnosticar.txt, docs/bitacora/lab7/evidencia/casos/20261129T191601Z_C08_solucionar.txt y docs/bitacora/lab7/evidencia/casos/20261129T191602Z_C08_validar.txt
+
 2. ¿Por qué el optimizador multiplicaba mal las dos selectividades?
+
+Porque trata cada columna por su cuenta y supone que son independientes. Con 100 000 clientes, 2000 ciudades y unas 17 comunidades, hace 100 000 × 1/2000 × 1/17 y le salen 2,9 clientes. Pero cada ciudad está en una sola comunidad, así que si ya filtras por ciudad, el filtro de comunidad no quita a nadie y no debería volver a dividir. Con la ciudad sola habría estimado 50, que estaba bastante cerca. Un índice o un histograma no lo arreglan, porque siguen mirando una sola columna. El grupo de columnas crea una columna virtual oculta (SYS_STUBJHRJ63BYYQ61EBQAQU2TM_) que cuenta las combinaciones reales de ciudad y comunidad, y en mi caso salen 2000, una por ciudad.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T190855Z_C08_entender.txt y docs/bitacora/lab7/evidencia/casos/20261129T191628Z_C08_observar.txt
 
 ## Parte E · C12 · Estadísticas obsoletas
 1. Filas según las estadísticas y reales; método de unión y lecturas antes y después.
