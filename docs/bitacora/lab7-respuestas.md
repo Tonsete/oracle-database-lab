@@ -38,7 +38,14 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T185021Z_C03_diagnosticar.
 
 ## Parte C · C04 · El informe que se desborda a TEMP
 1. Bloques de TEMP, tipo de pasada y tiempo del informe antes y después. ¿Qué hacía el disparador de logon?
+
+Antes, con la cuenta de informes, ordenar el millón de pedidos escribía y volvía a leer 5456 bloques en TEMP (42,6 MB), la pasada era 1 PASS y tardaba 2890 ms. Necesitaba 48 MB para ordenar en memoria y solo pudo usar 1 MB. El culpable era el disparador de logon C04_LEGADO: cada vez que se conectaba T6_INF ponía workarea_size_policy = MANUAL y sort_area_size = 1048576, así que la sesión se quedaba con 1 MB aunque la instancia deja hasta 100 MB por operación. Al quitarlo, el informe completo pasó a OPTIMAL (unos 64 MB en memoria), con 0 bloques de TEMP y 780 ms. El TOP 100 bajó a 130 ms, también sin TEMP. En mi equipo quitar el disparador se nota bastante más que en la guía (casi 4 veces más rápido), supongo que porque con Docker en el Mac escribir en disco es más lento.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T190111Z_C04_diagnosticar.txt, docs/bitacora/lab7/evidencia/casos/20261129T190148Z_C04_solucionar.txt y docs/bitacora/lab7/evidencia/casos/20261129T190148Z_C04_validar.txt
+
 2. ¿Por qué el TOP 100 cabe en memoria y el informe completo no?
+
+Porque para sacar las 100 primeras no hace falta tener el millón de filas ordenadas. Con FETCH FIRST 100 ROWS ONLY Oracle hace un SORT ORDER BY STOPKEY: va leyendo los pedidos y solo se queda con los 100 de mayor importe que lleva hasta ese momento, el resto lo va descartando. Por eso en V$SQL_WORKAREA el TOP 100 sale con 0,0 MB (unos pocos KB). El informe completo, en cambio, tiene que tener todo el millón en memoria a la vez para poder ordenarlo, y eso son entre 48 y 64 MB. Con el límite de 1 MB no cabía y se iba a TEMP; las 100 filas caben siempre.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T190224Z_C04_observar.txt
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
