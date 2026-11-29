@@ -71,7 +71,14 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T190855Z_C08_entender.txt 
 
 ## Parte E · C12 · Estadísticas obsoletas
 1. Filas según las estadísticas y reales; método de unión y lecturas antes y después.
+
+Después de la carga, las estadísticas de CARRITO seguían diciendo 100 filas (analizada a las 19:18:06, justo antes de cargar) y de verdad había 200100. DBA_TAB_MODIFICATIONS contaba 200000 inserts y STALE_STATS estaba en YES. Con 100 filas el optimizador eligió NESTED LOOPS por la clave primaria de PEDIDO, así que entró 200000 veces al índice y otras 200000 a la tabla: 212222 lecturas lógicas en total. En el plan real la línea de CARRITO estimaba 100 y salían 200K. Al recoger solo CARRITO con GATHER_TABLE_STATS y no_invalidate => FALSE, la estimación pasó a 200K, el plan cambió a HASH JOIN y las lecturas bajaron a 5923, unas 36 veces menos. El tiempo solo bajó de 177 a 140 ms porque todo estaba ya en memoria, pero el trabajo que hace la base es muchísimo menor, y con más gente lanzando el informe se notaría bastante más.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T191839Z_C12_diagnosticar.txt, docs/bitacora/lab7/evidencia/casos/20261129T191931Z_C12_solucionar.txt y docs/bitacora/lab7/evidencia/casos/20261129T191933Z_C12_validar.txt
+
 2. ¿Por qué la tarea automática no lo habría arreglado a tiempo? ¿Quién debe recoger y cuándo?
+
+La recogida automática está activada, pero solo trabaja dentro de las ventanas de mantenimiento: entre semana de 22:00 a 02:00 y el fin de semana una ventana larga. Si la carga termina de madrugada, el informe de primera hora se ejecuta con las estadísticas viejas, y la tarea no las recoge hasta la noche siguiente. Además, en mi caso era domingo y estaba dentro de la SUNDAY_WINDOW, y aun así no había tocado CARRITO, porque la tarea no reacciona justo cuando cambia una tabla. Lo correcto es que el propio proceso que hace la carga recoja las estadísticas de la tabla que acaba de llenar al terminar, con GATHER_TABLE_STATS al final del job, y solo de esa tabla, no de todo el esquema.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T192001Z_C12_observar.txt
 
 ## Parte E · C13 · El ciclo de estadísticas con red
 1. Describe el ciclo que seguiste (pendientes, probar, publicar, restaurar, bloquear) con la vista que comprueba cada paso.
