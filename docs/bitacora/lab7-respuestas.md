@@ -11,8 +11,14 @@ CÓMO SE RELLENA
 
 ## Parte B · C01 · Más sesiones no es más rendimiento
 1. ¿Cuántas llamadas por segundo y qué p95 tuviste con 1, 2 y 8 sesiones? ¿Qué número de sesiones recomiendas y por qué?
+Con 1 sesión la web atendió 5,2 llamadas/s con una p95 de 218,8 ms; con 8 sesiones, 11,0 llamadas/s y una p95 de 1 111,1 ms (C01_entender); con 2 sesiones, 11,1 llamadas/s y una p95 de 184 ms (C01_validar). Es decir, pasar de 2 a 8 sesiones no añadió ni una llamada por segundo, pero multiplicó por seis lo que espera el 5 % de usuarios más lentos. Recomiendo un pool de 2 sesiones, igual a CPU_COUNT: con 2 CPU solo pueden trabajar 2 sesiones a la vez, y cualquier sesión de más solo se pone a la cola.
+Evidencias: docs/bitacora/lab7/evidencia/casos/20261129T182723Z_C01_entender.txt y docs/bitacora/lab7/evidencia/casos/20261129T183403Z_C01_validar.txt
 2. ¿Qué evento domina con 8 sesiones y qué significa en Oracle Free?
+Con 8 sesiones domina resmgr:cpu quantum, con 237 muestras (el 72,3 %), frente a 91 en CPU (C01_diagnosticar). El AAS fue de 7,9 con CPU_COUNT 2, así que había casi cuatro sesiones activas por CPU. En Oracle Free el gestor de recursos limita la instancia a 2 CPU, y resmgr:cpu quantum es el tiempo que una sesión pasa esperando su turno de CPU. No es trabajo, es cola: por eso la latencia se dispara mientras el throughput se queda en el doble que con 1 sesión.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T182802Z_C01_diagnosticar.txt
 3. Comprueba la ley de Little (N = X · R) con tus tres medidas.
+La ley de Little dice que N = X · R (sesiones = llamadas/s × tiempo medio en segundos). Con mis medidas (C01_observar): 1 sesión: 5,2 × 0,1873 s = 0,97 ≈ 1; 2 sesiones: 11,1 × 0,1785 s = 1,98 ≈ 2; 8 sesiones: 11,0 × 0,7194 s = 7,91 ≈ 8. Se cumple en las tres. La lectura importante está en la tercera: como X ya no puede crecer (está topado por las 2 CPU), meter más sesiones solo hace crecer R, que es la cola.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T183404Z_C01_observar.txt
 
 ## Parte C · C03 · Literales y análisis completos
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).
