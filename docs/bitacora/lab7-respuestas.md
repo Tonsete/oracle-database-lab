@@ -49,7 +49,14 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T190224Z_C04_observar.txt
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
+
+El predicado es filter(TO_NUMBER("CODIGO_POSTAL")=:B1), y sale en el plan real del cursor 0dbx7196jdajy junto a un TABLE ACCESS FULL sobre PEDIDO. Viene de que la V1 pasa el código postal como NUMBER (en Peeked Binds sale :B1 (NUMBER): 30038), pero la columna es VARCHAR2(5). Para poder compararlos Oracle convierte la columna a número en cada fila, y como el índice IX_T6_PED_CP está hecho sobre el texto, ya no le sirve y se lee la tabla entera. El propio SQL Analysis Report lo avisa diciendo que el predicado sobre CODIGO_POSTAL impide usarlo en un index range scan. Cambiar la columna a NUMBER no me parece buena idea porque se perderían los ceros de delante (03001 se quedaría en 3001).
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T190547Z_C07_diagnosticar.txt
+
 2. Lecturas y p95 de V1 y V2. ¿Por qué EXPLAIN PLAN no lo vio?
+
+Con la V1 cada búsqueda leía 5227 bloques (casi toda la tabla) y la p95 de la web era 63,9 ms. Con la V2, que recibe el parámetro con el mismo tipo que la columna, bajó a 95 lecturas y 0,8 ms de p95, o sea unas 55 veces menos lecturas y 80 veces menos tiempo. EXPLAIN PLAN no lo vio porque no ejecuta la consulta y trata la variable :CP como si fuera texto, sin saber que la aplicación le iba a mandar un número. Por eso predijo el índice, con el plan 2982358210. Me llamó la atención que la V2 acaba usando justo ese mismo plan: desarrollo había comprobado una consulta que no era la que corría de verdad. Con fechas pasa lo mismo: comparar FECHA_PEDIDO con SYSTIMESTAMP mete un INTERNAL_FUNCTION sobre la columna y recorre la tabla, y con SYSDATE usa el índice.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T190455Z_C07_entender.txt, docs/bitacora/lab7/evidencia/casos/20261129T190619Z_C07_validar.txt y docs/bitacora/lab7/evidencia/casos/20261129T190718Z_C07_observar.txt
 
 ## Parte D · C08 · E-Rows frente a A-Rows
 1. Estimación y filas reales antes y después del grupo de columnas. ¿En qué línea del plan se separan por primera vez?
