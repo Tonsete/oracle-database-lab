@@ -124,13 +124,27 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T221412Z_C18_entender.txt,
 El optimizador seguía prefiriendo el recorrido completo, así que lo guardó en la historia del plan como SQL_PLAN_0a27u7nan424b95a18d93, con ACCEPTED = NO y ORIGIN = AUTO-CAPTURE, y no lo usa. En la evolución, Oracle ejecutó los dos planes con la cuenta T6_APP y los comparó. El plan nuevo no pasó el criterio de beneficio (failed the benefit criterion, con un factor de 0,12264) y se quedó sin aceptar. SPM solo acepta un plan nuevo cuando demuestra que mejora al que ya funciona. Lo que queda pendiente es la causa: la preferencia METHOD_OPT de PEDIDO sigue en SIZE 1 y cada recogida nocturna volverá a quitar el histograma. Hay que cambiar esa preferencia para que ESTADO tenga histograma y recoger con el ciclo con red de C13 en una ventana de cambios. Después se puede revisar si la línea base sigue haciendo falta.
 Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T221635Z_C18_observar.txt
 
-## Parte G · Incidente 1 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+## Parte G · Incidente 1 · INC-608
+- **Síntoma (con números):** El informe de pedidos en estado P (SELECT COUNT(*), SUM(importe), MAX(fecha_pedido) FROM t6.pedido WHERE estado = 'P') pasó a leer la tabla entera después del mantenimiento nocturno. El optimizador estimaba 250000 filas para P y hay 20000. La avería se rompió el 30-11-2026 a las 22:20 UTC y el primer verificar dio tres FALLO: la estimación, el histograma de ESTADO en NONE y la preferencia METHOD_OPT en SIZE 1.
+- **Playbook y pasos seguidos (herramientas y vistas):** Seguí el PB-3 (el plan cambió). Con t6 estad PEDIDO vi que las estadísticas eran recientes (22:20:29, STALE = NO) y no estaban bloqueadas, así que no era un caso de estadísticas viejas como C12. ESTADO no tenía histograma y su DENSITY era 0,25, de ahí la cuarta parte de la tabla. La preferencia METHOD_OPT de PEDIDO, que t6 estad saca con DBMS_STATS.GET_PREFS, era FOR ALL COLUMNS SIZE 1. En el historial de DBA_TAB_STATS_HISTORY estaba la recogida de las 22:20:29, la que se llevó el histograma.
+- **Causa raíz:** La preferencia METHOD_OPT de T6.PEDIDO estaba en FOR ALL COLUMNS SIZE 1. La recogida nocturna la respetó y borró el histograma de ESTADO. Sin él, el optimizador volvió a suponer el mismo número de filas para los 4 estados y eligió TABLE ACCESS FULL para un valor que solo tiene 20000.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** En la terminal 2, conectado a FREEPDB1:
+
+  ```sql
+  EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'PEDIDO', 'METHOD_OPT', 'FOR ALL COLUMNS SIZE 1 FOR COLUMNS ESTADO SIZE 254')
+  EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'PEDIDO', 'PUBLISH', 'FALSE')
+  EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'PEDIDO')
+  ALTER SESSION SET optimizer_use_pending_statistics = TRUE;
+  EXPLAIN PLAN FOR SELECT COUNT(*), SUM(importe), MAX(fecha_pedido) FROM t6.pedido WHERE estado = 'P';
+  SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(format => 'BASIC +ROWS +COST'));
+  ALTER SESSION SET optimizer_use_pending_statistics = FALSE;
+  EXEC DBMS_STATS.PUBLISH_PENDING_STATS('T6', 'PEDIDO')
+  EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'PEDIDO', 'PUBLISH', 'TRUE')
+  ```
+
+  Cambié la preferencia solo para ESTADO. Poner SIZE AUTO en todas las columnas habría cambiado las estimaciones de otras consultas sobre PEDIDO sin necesidad. Recogí con el RB-2: primero como pendientes y probándolas solo en mi sesión, donde el plan pasó a INDEX RANGE SCAN de IX_T6_PED_ESTADO con 20000 filas estimadas y coste 241 (plan 1767728868), y luego las publiqué. Un RESTORE_TABLE_STATS habría devuelto el histograma hoy, pero con la preferencia en SIZE 1 la siguiente recogida lo habría vuelto a quitar. Al pegar el bloque, la última orden (PUBLISH a TRUE) no llegó a ejecutarse; la lancé otra vez sola y lo comprobé con DBMS_STATS.GET_PREFS.
+- **Verificación (archivo de evidencia con todo OK):** El segundo verificar salió con las tres líneas en OK: 20000 filas estimadas para P (reales 20000), histograma FREQUENCY en ESTADO y METHOD_OPT = FOR ALL COLUMNS SIZE 1 FOR COLUMNS ESTADO SIZE 254. Después t6 estad PEDIDO mostraba PUBLISH = TRUE y ninguna estadística pendiente. Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261130T222030Z_INC-608_romper.txt, docs/bitacora/lab7/evidencia/incidentes/20261130T222031Z_INC-608_verificar.txt (antes), docs/bitacora/lab7/evidencia/incidentes/20261130T223456Z_INC-608_verificar.txt (después), docs/bitacora/lab7/evidencia/herramientas/20261130T222107Z_t6-estad.txt (t6 estad antes) y docs/bitacora/lab7/evidencia/herramientas/20261130T223457Z_t6-estad.txt (t6 estad después)
+- **Prevención (qué evitaría que se repita):** La preferencia ya conserva el histograma de ESTADO en cualquier recogida, también en la automática de cada noche. Cambiar preferencias de estadísticas debería tratarse como un cambio de configuración, con revisión, porque afecta a todos los planes de la tabla. Después de cada mantenimiento conviene revisar con t6 estad los histogramas de las columnas que usan los informes. Si hiciera falta proteger además el plan de este informe, se puede cargar una línea base con SPM (RB-4), como en C18.
 
 ## Parte G · Incidente 2 · INC-6NN
 - **Síntoma (con números):**
