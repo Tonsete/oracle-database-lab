@@ -1,0 +1,47 @@
+== EVIDENCIA alumno=E027 hora=2026-11-30T22:41:50Z origen=t6/plan
+== EVIDENCIA contenedor=24355ec38065 dbid=1510161217 arranque=2026-11-29T09:52:59 scn=6975149
+== 1 · Hijos del cursor 53mx77snb43uw ==
+
+      HIJO  PLAN_HASH       EJEC    MS_EJEC  GETS_EJEC BSEN BAWR
+---------- ---------- ---------- ---------- ---------- ---- ----
+BASELINE
+--------------------------------------------------------------------------------------------------------------------------------
+         0 2982358210         20        1.9        197 Y    N
+
+== 2 · Plan real (ALLSTATS LAST) con predicados y variables de enlace observadas ==
+
+PLAN_TABLE_OUTPUT
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+SQL_ID  53mx77snb43uw, child number 0
+-------------------------------------
+SELECT /*+ t6_cp_v2 */ COUNT(*), SUM(IMPORTE) FROM T6.PEDIDO WHERE
+CODIGO_POSTAL = :B1
+
+Plan hash value: 2982358210
+
+-----------------------------------------------------------------------------------
+| Id  | Operation                            | Name         | E-Rows | Cost (%CPU)|
+-----------------------------------------------------------------------------------
+|   0 | SELECT STATEMENT                     |              |        |    94 (100)|
+|   1 |  SORT AGGREGATE                      |              |      1 |            |
+|   2 |   TABLE ACCESS BY INDEX ROWID BATCHED| PEDIDO       |     91 |    94   (0)|
+|*  3 |    INDEX RANGE SCAN                  | IX_T6_PED_CP |     91 |     3   (0)|
+-----------------------------------------------------------------------------------
+
+Peeked Binds (identified by position):
+--------------------------------------
+
+   1 - (VARCHAR2(30), CSID=873): '30038'
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   3 - access("CODIGO_POSTAL"=:B1)
+
+== 3 · Historia del plan en AWR (si la sentencia llegó a una instantánea) ==
+
+   SNAP_ID  PLAN_HASH       EJEC    MS_EJEC  GETS_EJEC
+---------- ---------- ---------- ---------- ----------
+       211 2982358210      28205        0.7         94
+       210 2982358210         20        0.6         95
+-- ¿Dos plan_hash distintos para el mismo SQL_ID? El plan ha cambiado: playbook PB-3.
