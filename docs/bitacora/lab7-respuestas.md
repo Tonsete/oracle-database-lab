@@ -104,7 +104,14 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T174151Z_C14_observar.txt
 
 ## Parte F · C17 · INC-604 con AWR, ASH y ADDM
 1. SLI y SLO; p95 antes y después; instantáneas AWR que usaste.
+
+El SLI es la p95 de la búsqueda por código postal que registra la web en T6.APP_LOG, y el SLO acordado es p95 < 20 ms. Con la V1, 3 sesiones durante 120 s dieron una p95 de 50,7 ms (p50 de 37,6) y 6217 búsquedas, así que incumplía. Esa carga quedó encerrada entre las instantáneas AWR 208 (22:06:50) y 209 (22:08:51), y antes de tocar nada registré la línea base ANTES: 0dbx7196jdajy con el plan 2571571058, 37,68 ms y 4883 lecturas por ejecución. Con la V2 repetí la misma carga entre dos instantáneas nuevas. La p95 bajó a 2,18 ms y se atendieron 28459 búsquedas. En AWR la V2 sale con 94 lecturas y 0,69 ms por ejecución. Mi equipo es más rápido que el de la guía y la V1 ya iba por 50 ms en vez de 381, pero incumplía el SLO igual.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T220853Z_C17_entender.txt, docs/bitacora/lab7/evidencia/casos/20261130T221207Z_C17_validar.txt y docs/bitacora/lab7/evidencia/casos/20261130T221238Z_C17_observar.txt
+
 2. ¿Qué dijeron ASH, AWR y ADDM, y qué no podían decirte? ¿Cuál fue el ÚNICO cambio?
+
+ASH me dijo quién y en qué: 253 de las unas 300 muestras de la carga eran de 0dbx7196jdajy en ON CPU. AWR, en el intervalo de la instantánea 208 a la 209, la puso como la sentencia de más tiempo, con 5943 ejecuciones, 224 s y 4883 lecturas por ejecución. Por encima salía un DECLARE con 265 s, pero es el bucle PL/SQL que lanza las búsquedas y su tiempo incluye el de ellas. ADDM, en mi caso, no dio ningún hallazgo ("There are no findings to report"), con 288 s de DB time y 2,38 sesiones activas de media. Creo que mi carga no llegó a los umbrales que usa para dar algo por problema, porque apenas hubo esperas de CPU. Ninguna de las tres explica por qué la sentencia es lenta. Eso lo dio el plan real, con TABLE ACCESS FULL y filter(TO_NUMBER("CODIGO_POSTAL")=:B1), el mismo fallo de tipos que en C07. El único cambio fue desplegar la V2 de la búsqueda, cuyo parámetro es VARCHAR2 en lugar de NUMBER. No toqué índices, hints ni estadísticas, así que la mejora solo puede venir de ahí.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T220928Z_C17_diagnosticar.txt y docs/bitacora/lab7/evidencia/casos/20261130T221004Z_C17_solucionar.txt
 
 ## Parte F · C18 · SQL Plan Management
 1. PLAN_HASH_VALUE y lecturas del lunes, del martes y con la línea base.
