@@ -82,7 +82,14 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T192001Z_C12_observar.txt
 
 ## Parte E · C13 · El ciclo de estadísticas con red
 1. Describe el ciclo que seguiste (pendientes, probar, publicar, restaurar, bloquear) con la vista que comprueba cada paso.
+
+Después del cierre de mes, 135277 pedidos pasaron a E. Había 185277 en total y el optimizador estimaba 250000 porque ESTADO no tenía histograma y repartía igual entre los 4 estados. PEDIDO salía con STALE = YES y la preferencia PUBLISH estaba en TRUE (DBA_TAB_STAT_PREFS). Primero puse PUBLISH a FALSE y recogí con histograma en ESTADO, así que las nuevas se quedaron como pendientes: en DBA_TAB_PENDING_STATS aparecían de las 19:26:22 mientras DBA_TAB_STATISTICS seguía con las de las 19:24:37. Luego las probé solo en mi sesión con optimizer_use_pending_statistics = TRUE, y el EXPLAIN PLAN estimó 185277, justo las reales. Después las publiqué con PUBLISH_PENDING_STATS y volví a poner PUBLISH en TRUE; DBA_TAB_STATISTICS pasó a STALE = NO, DBA_TAB_PENDING_STATS quedó vacía y ESTADO tenía histograma FREQUENCY en DBA_TAB_COL_STATISTICS. Para restaurar está DBA_TAB_STATS_HISTORY, que guarda 31 días. A mí el restore de "hace 60 segundos" me devolvió el histograma FREQUENCY y no NONE como en la guía, porque lancé observar dos horas y media después de publicar y hace un minuto ya estaban las nuevas. Para volver a las de antes tendría que haber restaurado a una hora entre las 19:24:37 y las 19:26:22. Por último, al bloquear con LOCK_TABLE_STATS, DBA_TAB_STATISTICS mostraba STATTYPE_LOCKED = ALL.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T192532Z_C13_diagnosticar.txt, docs/bitacora/lab7/evidencia/casos/20261129T192627Z_C13_solucionar.txt, docs/bitacora/lab7/evidencia/casos/20261129T192628Z_C13_validar.txt y docs/bitacora/lab7/evidencia/casos/20261129T215856Z_C13_observar.txt
+
 2. ¿Qué error obtuviste al recoger sobre estadísticas bloqueadas y cómo se recoge si de verdad hace falta?
+
+Al intentar GATHER_TABLE_STATS sobre PEDIDO con las estadísticas bloqueadas me salió ORA-20005: object statistics are locked (stattype = ALL). Es lo que se busca al bloquear una tabla de trabajo, que ni la tarea automática ni nadie le cambie las estadísticas sin querer. Si de verdad hace falta recogerlas hay dos formas: desbloquear con UNLOCK_TABLE_STATS, recoger y volver a bloquear, o llamar a GATHER_TABLE_STATS con force => TRUE, que recoge aunque estén bloqueadas. Las dos tienen que ser una decisión pensada, no un truco para saltarse el error.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261129T215856Z_C13_observar.txt
 
 ## Parte E · C14 · El índice invisible
 1. Lecturas por apertura del panel antes y después. ¿Cómo probaste el índice sin que lo viera nadie más?
