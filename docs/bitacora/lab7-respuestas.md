@@ -154,13 +154,27 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T221635Z_C18_observar.txt
 - **Verificación (archivo de evidencia con todo OK):** El segundo verificar salió con las tres líneas en OK: optimizer_index_cost_adj = 100 en FREEPDB1, sin valor en el SPFILE y la V2 usando IX_T6_PED_CP. t6 plan 53mx77snb43uw muestra otra vez el plan 2982358210 con INDEX RANGE SCAN, coste 94 y 197 lecturas por ejecución en las 20 búsquedas de la verificación, frente a las 6019 de antes. Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261130T223728Z_INC-610_romper.txt, docs/bitacora/lab7/evidencia/incidentes/20261130T223730Z_INC-610_verificar.txt (antes), docs/bitacora/lab7/evidencia/incidentes/20261130T224148Z_INC-610_verificar.txt (después), docs/bitacora/lab7/evidencia/herramientas/20261130T223731Z_t6-salud.txt (t6 salud), docs/bitacora/lab7/evidencia/herramientas/20261130T223732Z_t6-top.txt (t6 top), docs/bitacora/lab7/evidencia/herramientas/20261130T224015Z_t6-plan.txt (t6 plan antes) y docs/bitacora/lab7/evidencia/herramientas/20261130T224150Z_t6-plan.txt (t6 plan después)
 - **Prevención (qué evitaría que se repita):** Los parámetros del optimizador de la PDB no deberían cambiarse sin un cambio aprobado y una prueba con carga, y cualquier ajuste se prueba antes con ALTER SESSION en una sola sesión. Conviene revisar de forma periódica V$SYSTEM_PARAMETER por ISMODIFIED y V$SPPARAMETER por ISSPECIFIED. También ayuda tener guardada una línea base de los planes de las pantallas críticas, en AWR o con SPM (RB-4), para detectar enseguida un cambio de planes en bloque como este.
 
-## Parte G · Incidente 3 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+## Parte G · Incidente 3 · INC-611
+- **Síntoma (con números):** El listado de pedidos de los clientes de Ciudad1531 en COM02 usaba un plan pensado para muy pocas filas. El optimizador estimaba 3 clientes y había 39, y los NESTED LOOPS de encima esperaban 30 y 28 filas cuando salían 403 pedidos. La avería se rompió el 30-11-2026 a las 22:44 UTC y el primer verificar dio dos FALLO: la estimación (3 frente a 39) y que no existía la extensión (CIUDAD, COMUNIDAD).
+- **Playbook y pasos seguidos (herramientas y vistas):** Seguí el PB-2, comparando E-Rows con A-Rows. Con t6 estad CLIENTE vi que las estadísticas eran recién recogidas (22:44:23, STALE = NO), que CIUDAD tenía 2000 valores distintos y COMUNIDAD 18, y que el bloque de extensiones estaba vacío. Ejecuté el listado en la terminal 2 con GATHER_PLAN_STATISTICS y lo leí con DISPLAY_CURSOR en formato ALLSTATS LAST (SQL_ID csbcs6tvjfjau, plan 2763311425). De dentro afuera, el índice por ciudad estimaba 50 y salían 39, y la primera línea que se separaba era el TABLE ACCESS de CLIENTE con el filtro de COMUNIDAD, con 3 estimadas y 39 reales. Las líneas de PEDIDO cuadraban (10 × 39 ≈ 403). El plan salía como adaptativo, pero eso solo corrige el método de unión durante la ejecución y la estimación seguía en 3.
+- **Causa raíz:** Había desaparecido la extensión (CIUDAD, COMUNIDAD) de T6.CLIENTE y la recogida posterior se hizo sin ella. Las dos columnas están correlacionadas porque cada ciudad pertenece a una sola comunidad, pero sin el grupo de columnas el optimizador las trata como independientes y multiplica: 100000 × 1/2000 × 1/18 ≈ 3.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** En la terminal 2, conectado a FREEPDB1:
+
+  ```sql
+  SELECT DBMS_STATS.CREATE_EXTENDED_STATS('T6', 'CLIENTE', '(CIUDAD,COMUNIDAD)') AS extension FROM dual;
+  EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'CLIENTE', 'PUBLISH', 'FALSE')
+  EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'CLIENTE')
+  ALTER SESSION SET optimizer_use_pending_statistics = TRUE;
+  EXPLAIN PLAN FOR SELECT * FROM t6.cliente c WHERE c.ciudad = 'Ciudad1531' AND c.comunidad = 'COM02';
+  SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(format => 'BASIC +ROWS'));
+  ALTER SESSION SET optimizer_use_pending_statistics = FALSE;
+  EXEC DBMS_STATS.PUBLISH_PENDING_STATS('T6', 'CLIENTE')
+  EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'CLIENTE', 'PUBLISH', 'TRUE')
+  ```
+
+  Un índice o un histograma no lo arreglan, porque siguen describiendo una columna cada vez. El grupo de columnas crea la columna virtual oculta SYS_STUBJHRJ63BYYQ61EBQAQU2TM_, que cuenta las combinaciones reales de ciudad y comunidad. Recogí con el RB-2: con las estadísticas pendientes y solo en mi sesión el EXPLAIN PLAN ya estimaba 50 clientes, y entonces las publiqué. No toqué otras columnas ni la preferencia METHOD_OPT. Igual que en el INC-608, la última orden (PUBLISH a TRUE) se quedó sin ejecutar al pegar el bloque; la lancé sola y comprobé con DBMS_STATS.GET_PREFS que quedaba en TRUE.
+- **Verificación (archivo de evidencia con todo OK):** El segundo verificar salió con las dos líneas en OK: 50 clientes estimados en Ciudad1531 / COM02 (reales 39) y la extensión (CIUDAD, COMUNIDAD) con estadísticas. Después t6 estad CLIENTE mostraba la extensión SYS_STUBJHRJ63BYYQ61EBQAQU2TM_ con 2000 valores distintos, PUBLISH = TRUE y nada pendiente. Evidencia: docs/bitacora/lab7/evidencia/incidentes/20261130T224423Z_INC-611_romper.txt, docs/bitacora/lab7/evidencia/incidentes/20261130T224425Z_INC-611_verificar.txt (antes), docs/bitacora/lab7/evidencia/incidentes/20261130T224836Z_INC-611_verificar.txt (después), docs/bitacora/lab7/evidencia/herramientas/20261130T224426Z_t6-estad.txt (t6 estad antes) y docs/bitacora/lab7/evidencia/herramientas/20261130T224838Z_t6-estad.txt (t6 estad después)
+- **Prevención (qué evitaría que se repita):** Las extensiones de estadísticas son configuración y no deberían borrarse en un mantenimiento sin revisión. Conviene tener su creación en un script del repositorio para poder recrearlas si se reconstruye la tabla. Con DBMS_STATS.SEED_COL_USAGE y REPORT_COL_USAGE se pueden descubrir los grupos de columnas que necesita la carga real. Mientras la extensión exista, la recogida con la preferencia FOR ALL COLUMNS SIZE 1 también la mantiene al día, como se ve en t6 estad después del arreglo.
 
 ## Parte H · Reflexión
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.
