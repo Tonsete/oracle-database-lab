@@ -115,7 +115,14 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T220928Z_C17_diagnosticar.
 
 ## Parte F · C18 · SQL Plan Management
 1. PLAN_HASH_VALUE y lecturas del lunes, del martes y con la línea base.
+
+El lunes el informe usaba el plan 1767728868, un INDEX RANGE SCAN sobre IX_T6_PED_ESTADO, con 194 lecturas por ejecución y 2,8 ms. El martes, después de la recogida nocturna, el mismo SQL_ID 8hn59jfgw00y7 pasó al plan 2571571058, un TABLE ACCESS FULL de PEDIDO con 5227 lecturas y 13,5 ms. La recogida se hizo con la preferencia METHOD_OPT = FOR ALL COLUMNS SIZE 1 y se llevó el histograma de ESTADO, así que el optimizador pasó a estimar 250000 pedidos en P en vez de 20000. Cargué el plan del lunes desde AWR (instantáneas 212 a 213) con DBMS_SPM.LOAD_PLANS_FROM_AWR. Quedó como línea base SQL_PLAN_0a27u7nan424ba00b9863, aceptada y activa, con ORIGIN = MANUAL-LOAD-FROM-AWR. Con ella el informe volvió al plan 1767728868 y a 192 lecturas por ejecución sin tocar las estadísticas. ESTADO sigue sin histograma y la estimación sigue en 250K, pero el optimizador está obligado a usar el plan aceptado.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T221412Z_C18_entender.txt, docs/bitacora/lab7/evidencia/casos/20261130T221446Z_C18_diagnosticar.txt, docs/bitacora/lab7/evidencia/casos/20261130T221559Z_C18_solucionar.txt y docs/bitacora/lab7/evidencia/casos/20261130T221600Z_C18_validar.txt
+
 2. ¿Qué hizo la evolución con el plan nuevo y por qué? ¿Qué queda pendiente para que no vuelva a pasar?
+
+El optimizador seguía prefiriendo el recorrido completo, así que lo guardó en la historia del plan como SQL_PLAN_0a27u7nan424b95a18d93, con ACCEPTED = NO y ORIGIN = AUTO-CAPTURE, y no lo usa. En la evolución, Oracle ejecutó los dos planes con la cuenta T6_APP y los comparó. El plan nuevo no pasó el criterio de beneficio (failed the benefit criterion, con un factor de 0,12264) y se quedó sin aceptar. SPM solo acepta un plan nuevo cuando demuestra que mejora al que ya funciona. Lo que queda pendiente es la causa: la preferencia METHOD_OPT de PEDIDO sigue en SIZE 1 y cada recogida nocturna volverá a quitar el histograma. Hay que cambiar esa preferencia para que ESTADO tenga histograma y recoger con el ciclo con red de C13 en una ventana de cambios. Después se puede revisar si la línea base sigue haciendo falta.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T221635Z_C18_observar.txt
 
 ## Parte G · Incidente 1 · INC-6NN
 - **Síntoma (con números):**
