@@ -1,0 +1,18 @@
+== EVIDENCIA alumno=E027 hora=2026-11-29T18:27:23Z origen=t6/C01_entender
+== EVIDENCIA contenedor=24355ec38065 dbid=1510161217 arranque=2026-11-29T09:52:59 scn=6871233
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF
+== El SLI de la web, por tanda ==
+
+ETQ          SESIONES   LLAMADAS LLAMADAS_SEG   MS_P50   MS_P95
+---------- ---------- ---------- ------------ -------- --------
+C01_N1              1        107          5.2    180.6    218.8
+C01_N8              8        452         11.0    793.9   1111.1
+
+2 rows selected.
+
+-- Lectura: con 8 veces más sesiones, ¿se atienden 8 veces más llamadas por segundo? ¿Qué le pasa a la latencia?
