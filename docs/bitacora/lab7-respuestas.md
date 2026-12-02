@@ -178,4 +178,10 @@ Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T221635Z_C18_observar.txt
 
 ## Parte H · Reflexión
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.
+
+El cambio con más mejora y menos riesgo fue el de la búsqueda por código postal (C07 y C17): pasar el parámetro como VARCHAR2 en lugar de NUMBER. Es una línea en la firma del procedimiento de la aplicación y solo afecta a esa sentencia, sin tocar índices, estadísticas ni parámetros de la base. Con la misma carga de C17, 3 sesiones durante 120 s, la p95 bajó de 50,7 a 2,18 ms, las búsquedas atendidas pasaron de 6217 a 28459 y en AWR las lecturas por ejecución bajaron de 4883 a 94. Otros arreglos ganaron algo parecido, como el índice de C14 (de 5260 a 118 lecturas), pero un índice nuevo ocupa espacio y en mi caso añadía un 15 % de redo a cada escritura. Recoger estadísticas o tocar parámetros, en cambio, puede mover los planes de muchas consultas a la vez, como pasó en el INC-610.
+Evidencia: docs/bitacora/lab7/evidencia/casos/20261130T221207Z_C17_validar.txt, docs/bitacora/lab7/evidencia/casos/20261130T221238Z_C17_observar.txt y docs/bitacora/lab7/evidencia/casos/20261130T174151Z_C14_observar.txt
+
 2. Un caso no evaluable (sin ★) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
+
+No hice ninguno de los casos sin ★.
