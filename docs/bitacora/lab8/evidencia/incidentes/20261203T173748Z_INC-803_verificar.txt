@@ -1,0 +1,7 @@
+== EVIDENCIA alumno=E027 hora=2026-12-03T17:37:48Z origen=t8/INC-803_verificar
+== EVIDENCIA contenedor=24355ec38065 dbid=1510161217 arranque=2026-12-03T17:31:25 scn=8151485
+== INC-803 · verificar · alumno E027 · semilla 27
+OK    Incidente INC-803 roto para E027 (semilla 27) el 2026-12-03 17:35 · baja de la cuenta 10127
+OK    índice que empieza por MOVIMIENTO.ID_CUENTA (la FK) (1)
+OK    sesiones esperando (enq: TX o TM) (0)
+OK    la cuenta 10127 está dada de baja (borrada) (0)

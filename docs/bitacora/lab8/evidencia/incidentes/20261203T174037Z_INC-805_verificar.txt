@@ -1,0 +1,6 @@
+== EVIDENCIA alumno=E027 hora=2026-12-03T17:40:37Z origen=t8/INC-805_verificar
+== EVIDENCIA contenedor=24355ec38065 dbid=1510161217 arranque=2026-12-03T17:31:25 scn=8151804
+== INC-805 · verificar · alumno E027 · semilla 27
+OK    Incidente INC-805 roto para E027 (semilla 27) el 2026-12-03 17:40 · undo de 10 MB fijo
+FALLO la carga sigue fallando: ORA-30036
+FALLO el undo de la PDB puede crecer (AUTOEXTENSIBLE): hay '0', se esperaba '1'

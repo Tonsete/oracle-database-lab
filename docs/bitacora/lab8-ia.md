@@ -44,7 +44,88 @@ git add scripts/ docs/plantillas/ docs/bitacora/lab8-ia.md docs/bitacora/lab8-re
 todo lo que escribas quiero que lo hagas usando esta skill /pulir-texto  y tambien quiero que uses lenguaje humanizado de un estudiante de universidad
 ```
 - **Código recibido (el fragmento, o la ruta del archivo donde está):** no aplica
-- **Dónde lo usé (parte, script o pregunta):** docs/bitacora/lab8-respuestas.md, las respuestas de los casos ★ de las Partes B y C (C13, C01, C02, C03, C04, C09 y C14; C05, C06, C12 y C15)
+- **Dónde lo usé (parte, script o pregunta):** docs/bitacora/lab8-respuestas.md, las respuestas de los casos ★ de las Partes B y C (C13, C01, C02, C03, C04, C09 y C14; C05, C06, C12 y C15) y los postmortems de mis incidentes INC-803 e INC-805 de la Parte D
 - **Propósito (para qué lo necesitaba):** redactar las respuestas a partir de mis salidas y mis evidencias, con un estilo parecido al mío, y pulir el texto con la skill pulir-texto
 - **Qué hace (con mis palabras; línea a línea si es SQL corto):** Claude leía las evidencias de cada caso en mi repo y escribía las dos respuestas con mis cifras, mis SID y las rutas de mis evidencias. Después pasaba el texto por pulir-texto, que busca caracteres invisibles o raros y cambia la redacción para que suene más natural sin tocar los datos. Yo leí las respuestas y comprobé que los números coinciden con mis evidencias.
 - **Evidencia de ejecución (archivo de docs/bitacora/lab8/evidencia con mi cabecera):** no aplica: es texto, y cada respuesta cita el archivo de evidencia del que salen sus números
+
+## Entrada 3
+- **Herramienta:** Claude
+- **Prompt (literal, copiado tal cual):**
+```text
+incidente8 --mios
+incidente8 INC-803 romper
+incidente8 INC-803 pistas
+incidente8 INC-803 verificar
+t8 bloqueos
+t8 locks MOVIMIENTO
+t8 fk U8
+Alumno E027 (semilla 27). Tus incidentes del Laboratorio 8:
+   INC-803  La baja de una cuenta «se queda pensando» y no termina   (prepara: C03 · 8.3.1 · 8.3.2)
+   INC-805  La carga masiva falla con ORA-30036   (prepara: C06 · 8.5.3)
+== INC-803 · romper · alumno E027 · semilla 27
+Roto: la baja de la cuenta 10127 no termina.
+   evidencia: docs/bitacora/lab8/evidencia/incidentes/20261203T173527Z_INC-803_romper.txt
+   Lee el ticket:  incidente8 INC-803 pistas
+# INC-803 · La baja de una cuenta «se queda pensando» y no termina
+
+**Ticket (Back office, prioridad alta).** «Damos de baja la cuenta 10127, que no tiene movimientos, y la operación no termina. Las bajas de ayer fueron instantáneas. La cafetería de la oficina está cobrando en otra cuenta en este momento.»
+
+**Lo que ve el usuario.** El DELETE de la cuenta 10127 se queda esperando. Ningún error.
+
+**Por dónde empezar (sin la solución).**
+1. `t8 bloqueos`: ¿qué evento espera la baja y quién la bloquea? ¿Qué tiene que ver la cafetería con una cuenta sin movimientos?
+2. `t8 locks MOVIMIENTO` y la columna ROW_WAIT_OBJ# de la sesión que espera: ¿sobre qué tabla está la espera?
+3. `t8 fk U8`: ¿qué clave ajena no tiene índice? En 26ai la espera aparece como «enq: TX» con petición S(4); en versiones anteriores, como «enq: TM».
+4. Arregla la causa (no basta con matar a la cafetería) sin bloquear la tabla en horario de oficina, y termina la baja. Ojo: un `CREATE INDEX ... ONLINE` no bloquea a los demás, pero **espera** a que terminen las transacciones que ya estaban abiertas sobre la tabla. Decide el orden de tus pasos.
+
+**Hecho cuando** `incidente8 INC-803 verificar` encuentre el índice de la FK, nadie espere y la cuenta 10127 esté borrada.
+
+**Caso que lo prepara:** C03 (FK sin índice).
+== INC-803 · verificar · alumno E027 · semilla 27
+OK    Incidente INC-803 roto para E027 (semilla 27) el 2026-12-03 17:35 · baja de la cuenta 10127
+FALLO índice que empieza por MOVIMIENTO.ID_CUENTA (la FK): hay '0', se esperaba '1'
+FALLO sesiones esperando (enq: TX o TM): hay '1', se esperaba '0'
+FALLO la cuenta 10127 está dada de baja (borrada): hay '1', se esperaba '0'
+   evidencia: docs/bitacora/lab8/evidencia/incidentes/20261203T173528Z_INC-803_verificar.txt
+!! Aún hay comprobaciones en FALLO: sigue el playbook PB-8
+
+== Árbol de bloqueos (raíz = bloqueador; debajo, quien le espera)
+
+ARBOL                  USUARIO  MODULO     ACCION          STATUS    SEG_ESTADO EVENTO                         OBJETO
+---------------------- -------- ---------- --------------- --------- ---------- ------------------------------ ------------
+175,33197              U8       INC-803    cafeteria       INACTIVE           6 SQL*Net message from client
+  177,23228            U8       INC-803    bajas           ACTIVE             3 enq: TX - row lock contention  MOVIMIENTO
+
+== Bloqueadores raíz y la orden para terminarlos (compruébalo antes: su transacción se DESHARÁ)
+
+ORDEN                                                      LE_ESPERAN
+---------------------------------------------------------- ----------
+ALTER SYSTEM KILL SESSION '175,33197' IMMEDIATE;                    1
+
+       SID USERNAME   MODULE   TYPE OBJETO           LMODE    REQUEST       BLOCK        SEG
+---------- ---------- -------- ---- ---------------- -------- -------- ---------- ----------
+       175 U8         INC-803  TX                    X(6)     -                 1          6
+       175 U8         INC-803  TM   CUENTA           RX(3)    -                 0          6
+       175 U8         INC-803  TM   MOVIMIENTO       RX(3)    -                 0          6
+
+TABLA            RESTRICCION      COLUMNA        PROPUESTA
+---------------- ---------------- -------------- --------------------------------------------------------------------------------
+CUENTA           SYS_C009158      ID_CLIENTE     CREATE INDEX u8.ix_cuenta_id_cliente ON u8.cuenta (id_cliente) ONLINE;
+MOVIMIENTO       FK_MOV_CUENTA    ID_CUENTA      CREATE INDEX u8.ix_movimiento_id_cuenta ON u8.movimiento (id_cuenta) ONLINE;
+```
+- **Código recibido (el fragmento, o la ruta del archivo donde está):**
+```sql
+ALTER SYSTEM KILL SESSION '175,33197' IMMEDIATE;
+CREATE INDEX u8.ix_movimiento_id_cuenta ON u8.movimiento (id_cuenta) ONLINE;
+COLUMN file_name FORMAT A70 NEW_VALUE fichero
+SELECT file_name, ROUND(bytes/1048576) AS mb, autoextensible FROM dba_data_files WHERE tablespace_name = 'UNDO_L8';
+ALTER DATABASE DATAFILE '&fichero' AUTOEXTEND ON NEXT 50M MAXSIZE 2G;
+UPDATE u8.movimiento SET relleno = REVERSE(relleno);
+SELECT t.used_ublk, t.used_urec, ROUND(t.used_ublk * 8192 / 1048576, 1) AS mb FROM v$transaction t JOIN v$session s ON s.taddr = t.addr WHERE s.sid = SYS_CONTEXT('USERENV', 'SID');
+ROLLBACK;
+```
+- **Dónde lo usé (parte, script o pregunta):** Parte D, incidentes INC-803 e INC-805, como SYSDBA en FREEPDB1 (docker exec ... sqlplus / as sysdba), y la redacción de los dos postmortems en docs/bitacora/lab8-respuestas.md
+- **Propósito (para qué lo necesitaba):** arreglar cada incidente después de diagnosticarlo con el PB-8 y medir cuánto undo necesita la carga del INC-805
+- **Qué hace (con mis palabras; línea a línea si es SQL corto):** En el INC-803, la primera línea termina la sesión de la cafetería con su SID y su SERIAL#. Su transacción se deshace y la baja que esperaba puede seguir. La segunda crea el índice que le faltaba a la FK MOVIMIENTO.ID_CUENTA, y con ONLINE no bloquea la tabla mientras se construye. En el INC-805, el COLUMN ... NEW_VALUE guarda en la variable fichero la ruta que devuelve el SELECT del fichero de UNDO_L8. El ALTER DATABASE DATAFILE usa esa ruta para que el fichero pueda crecer de 50 en 50 MB hasta 2 GB. El UPDATE es la misma carga del ticket, sin confirmar. El SELECT de V$TRANSACTION, unido a V$SESSION por TADDR y filtrado por mi propio SID, dice cuántos bloques (USED_UBLK) y registros (USED_UREC) de undo lleva mi transacción, y lo paso a MB con bloques de 8 KB. El ROLLBACK deshace la carga para que la tabla quede como estaba.
+- **Evidencia de ejecución (archivo de docs/bitacora/lab8/evidencia con mi cabecera):** docs/bitacora/lab8/evidencia/incidentes/20261203T173748Z_INC-803_verificar.txt y docs/bitacora/lab8/evidencia/incidentes/20261203T174040Z_INC-805_verificar.txt
