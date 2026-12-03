@@ -44,7 +44,7 @@ git add scripts/ docs/plantillas/ docs/bitacora/lab8-ia.md docs/bitacora/lab8-re
 todo lo que escribas quiero que lo hagas usando esta skill /pulir-texto  y tambien quiero que uses lenguaje humanizado de un estudiante de universidad
 ```
 - **Código recibido (el fragmento, o la ruta del archivo donde está):** no aplica
-- **Dónde lo usé (parte, script o pregunta):** docs/bitacora/lab8-respuestas.md, las respuestas de los casos ★ de la Parte B (C13, C01, C02, C03, C04, C09 y C14)
+- **Dónde lo usé (parte, script o pregunta):** docs/bitacora/lab8-respuestas.md, las respuestas de los casos ★ de las Partes B y C (C13, C01, C02, C03, C04, C09 y C14; C05, C06, C12 y C15)
 - **Propósito (para qué lo necesitaba):** redactar las respuestas a partir de mis salidas y mis evidencias, con un estilo parecido al mío, y pulir el texto con la skill pulir-texto
 - **Qué hace (con mis palabras; línea a línea si es SQL corto):** Claude leía las evidencias de cada caso en mi repo y escribía las dos respuestas con mis cifras, mis SID y las rutas de mis evidencias. Después pasaba el texto por pulir-texto, que busca caracteres invisibles o raros y cambia la redacción para que suene más natural sin tocar los datos. Yo leí las respuestas y comprobé que los números coinciden con mis evidencias.
 - **Evidencia de ejecución (archivo de docs/bitacora/lab8/evidencia con mi cabecera):** no aplica: es texto, y cada respuesta cita el archivo de evidencia del que salen sus números

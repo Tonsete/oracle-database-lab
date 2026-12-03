@@ -106,19 +106,58 @@ Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T172706Z_C14_diagnosticar.
 
 ## Parte C · C05 · ORA-01555
 1. Tamaño del undo, AUTOEXTENSIBLE, UNDO_RETENTION y a qué segundo falló el informe. ¿Qué dicen MAXQUERYLEN y SSOLDERRCNT de V$UNDOSTAT?
+
+Cuando se provocó el caso, la PDB tenía el undo en UNDO_L8, de 10 MB, con AUTOEXTENSIBLE = NO y UNDO_RETENTION = 900. El informe abrió el cursor, leyó 1 fila y se paró 20 segundos. Al seguir leyendo falló con ORA-01555 sobre el segmento _SYSSMU19_1881725080$, en el segundo 20,4 (Elapsed 00:00:20.30). En V$UNDOSTAT, la franja de 17:23 a 17:30 marcaba SSOLDERRCNT = 1, que es justo ese ORA-01555, y NOSPACEERRCNT = 0. MAXQUERYLEN se quedó en 0 en todas las franjas que vi, incluso en observar, después del informe de validar, que duró unos 20 s. Así que aquí no me sirvió para medir el informe, y el dato que lo delata es SSOLDERRCNT. Además, de los 10 MB del undo había 9 MB UNEXPIRED.
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173023Z_C05_provocar.txt, docs/bitacora/lab8/evidencia/casos/20261203T173044Z_C05_entender.txt, docs/bitacora/lab8/evidencia/casos/20261203T173044Z_C05_diagnosticar.txt y docs/bitacora/lab8/evidencia/casos/20261203T173106Z_C05_observar.txt
+
 2. ¿Quién sufre el error y quién lo provoca? ¿Por qué RETENTION GUARANTEE no es gratis?
+
+Lo sufre el lector, el informe de cierre, y lo provoca el que escribe, los lotes. El informe necesita ver MOVIMIENTO como estaba al abrir el cursor, y para eso usa el undo de los cambios que se hacen después. Los lotes cambiaron toda la tabla en 1,01 s con 200 COMMIT, uno cada 1000 filas. Al confirmar, su undo deja de hacer falta para deshacer y Oracle lo puede reutilizar, y con 10 MB fijos lo pisaron los lotes siguientes. Confirmar más a menudo lo empeora. RETENTION GUARANTEE no es gratis porque prohíbe reutilizar el undo UNEXPIRED: el lector queda protegido, pero con un undo pequeño los que escriben se quedan sin sitio y reciben ORA-30036, que es C06. Lo que hizo solucionar fue darle espacio y retención a la vez: 200 MB con autoextensión hasta 2 GB y UNDO_RETENTION = 1800. Con eso el informe de validar leyó las 200000 filas sin error.
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173044Z_C05_entender.txt, docs/bitacora/lab8/evidencia/casos/20261203T173045Z_C05_solucionar.txt y docs/bitacora/lab8/evidencia/casos/20261203T173106Z_C05_validar.txt
 
 ## Parte C · C06 · ORA-30036
 1. Bloques y MB de undo que necesitaba la carga (USED_UBLK) y tamaño del undo cuando falló.
+
+La carga necesitaba 5651 bloques de undo (USED_UBLK), que con bloques de 8 KB son 44,1 MB. Cuando falló, el undo era UNDO_L8 con 10 MB fijos, de los que 8,4 MB estaban UNEXPIRED y 0,6 MB EXPIRED, así que la carga necesitaba más de cuatro veces lo que había. El UPDATE de las 200000 filas falló a los 0,32 s con «ORA-30036: unable to extend segment by 8 in undo tablespace 'UNDO_L8'». V$UNDOSTAT lo apuntó en NOSPACEERRCNT = 1, y los dos undo estaban en NOGUARANTEE.
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173108Z_C06_entender.txt, docs/bitacora/lab8/evidencia/casos/20261203T173108Z_C06_diagnosticar.txt y docs/bitacora/lab8/evidencia/casos/20261203T173111Z_C06_validar.txt
+
 2. ¿Qué pasaría con la atomicidad si partieras la carga en lotes con COMMIT? ¿Cuándo lo aceptarías?
+
+La carga dejaría de ser atómica. Ahora es un solo UPDATE: si falla, Oracle deshace la sentencia entera y la tabla queda como estaba. En lotes con COMMIT, si falla el lote 150, los 149 anteriores ya están confirmados y la tabla queda a medias. Además esta carga hace REVERSE(relleno), y si la relanzo desde el principio las filas ya cambiadas vuelven a quedar como antes, así que tendría que apuntar por dónde iba. También traslada el problema a quien esté leyendo la tabla, con ORA-01555 como en C05. Lo aceptaría si la carga se puede reanudar desde el último lote, si nadie necesita ver la tabla entera de golpe y si no hay sitio para el undo. Si lo hay, prefiero dimensionar el undo para la transacción más grande, 44,1 MB más margen, y hacerla de una vez.
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173108Z_C06_entender.txt, docs/bitacora/lab8/evidencia/casos/20261203T173109Z_C06_solucionar.txt, docs/bitacora/lab8/evidencia/casos/20261203T173111Z_C06_validar.txt y docs/bitacora/lab8/evidencia/casos/20261203T173116Z_C06_observar.txt
 
 ## Parte C · C12 · Recuperación de la instancia
 1. ¿Qué valores tenían las cuentas 1 y 2 tras la caída y por qué una sobrevive y la otra no? Copia las líneas del alert log que lo prueban.
+
+Después del STARTUP la cuenta 1 tenía 1111 y la cuenta 2 tenía 1000. El cambio de la cuenta 1 se confirmó antes de la caída, y en el COMMIT el LGWR escribe el redo en los ficheros de redo en línea, así que sobrevive aunque el bloque no se hubiera escrito en el datafile. El 2222 de la cuenta 2 no estaba confirmado y se deshizo con el undo. Las líneas del alert log que lo prueban, primero la caída y luego la recuperación al arrancar:
+
+```text
+Shutting down Oracle instance (abort) (OS id: 119571).
+USER (ospid: 119571): terminating the instance
+Instance terminated by USER, PID = 119571
+17:31:28 Crash Recovery excluding pdb 2 which was cleanly closed.
+17:31:29 Started redo application at
+17:31:29 Completed redo application of 51.92MB
+17:31:29 Completed crash recovery at
+```
+
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173123Z_C12_provocar.txt, docs/bitacora/lab8/evidencia/casos/20261203T173124Z_C12_diagnosticar.txt, docs/bitacora/lab8/evidencia/casos/20261203T173131Z_C12_solucionar.txt y docs/bitacora/lab8/evidencia/casos/20261203T173132Z_C12_validar.txt
+
 2. ¿Qué parte hace el roll forward (redo) y qué parte el rollback (undo)? ¿Por qué no hubo que restaurar nada?
+
+Las dos partes van en orden. El roll forward usa el redo en línea para rehacer todo lo que no estaba en los datafiles, también lo no confirmado: aquí aplicó 51,92 MB de redo. Si el redo del 2222 ya había llegado al disco, también se rehace, junto con su undo. Después la base se abre. El rollback usa ese undo para deshacer lo que no tenía COMMIT, y por eso la cuenta 2 volvió a 1000. Lo hacen SMON y las sesiones que se encuentran esas filas, con la base ya abierta. No hubo que restaurar nada porque no se perdió ni se dañó ningún fichero: los datafiles solo estaban sin checkpoint, y para eso bastan el redo en línea y el undo, sin copias ni archivelogs. Bastó con el STARTUP. En observar, ESTIMATED_MTTR daba 3 s.
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173131Z_C12_solucionar.txt, docs/bitacora/lab8/evidencia/casos/20261203T173132Z_C12_validar.txt y docs/bitacora/lab8/evidencia/casos/20261203T173132Z_C12_observar.txt
 
 ## Parte C · C15 · Flashback, undo temporal y cambio de undo
 1. SCN anotado, filas de la cuenta 77 antes del borrado, después y recuperadas con AS OF SCN. ¿Hasta cuándo habrías podido recuperarlas?
+
+El SCN anotado fue 8150630. En ese momento la cuenta 77 tenía 20 movimientos, después del DELETE con COMMIT tenía 0, y con SELECT ... AS OF SCN 8150630 volví a ver los 20 y los recuperé con un INSERT ... SELECT. Al final la cuenta volvió a tener 20. La consulta flashback lee las versiones antiguas del undo, así que solo funciona mientras el undo del DELETE siga ahí. Con UNDO_RETENTION = 900 en UNDOTBS1 contaría con unos 15 minutos, pero sin GUARANTEE eso es un objetivo, y si el undo se llena Oracle puede reutilizarlo antes. Una vez pisado, la consulta daría ORA-01555 y ya no habría forma de recuperarlas sin una copia.
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173135Z_C15_provocar.txt, docs/bitacora/lab8/evidencia/casos/20261203T173136Z_C15_entender.txt, docs/bitacora/lab8/evidencia/casos/20261203T173136Z_C15_diagnosticar.txt, docs/bitacora/lab8/evidencia/casos/20261203T173137Z_C15_solucionar.txt y docs/bitacora/lab8/evidencia/casos/20261203T173137Z_C15_validar.txt
+
 2. Redo generado por la carga en la tabla temporal con TEMP_UNDO_ENABLED = FALSE y = TRUE. Al cambiar UNDO_TABLESPACE, ¿qué estado tenían los segmentos del undo antiguo y del nuevo?
+
+Al meter 20000 filas en la tabla temporal L8_TMP, con TEMP_UNDO_ENABLED = FALSE se generaron 124776 bytes de redo y con TRUE solo 280, unas 445 veces menos. Con FALSE, el undo de la tabla temporal va al undo normal y ese undo sí genera redo. Con TRUE va al tablespace temporal y casi no genera redo. Al cambiar UNDO_TABLESPACE a UNDO_L8B en caliente, los 10 segmentos de UNDOTBS1 quedaron OFFLINE y los 10 de UNDO_L8B, ONLINE. Si el viejo hubiera tenido transacciones abiertas, sus segmentos se habrían quedado PENDING OFFLINE hasta que terminaran, pero no había ninguna y pasaron directamente a OFFLINE.
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173136Z_C15_diagnosticar.txt y docs/bitacora/lab8/evidencia/casos/20261203T173137Z_C15_observar.txt
 
 ## Parte D · Incidente 1 · INC-8NN
 - **Síntoma (con números):**
