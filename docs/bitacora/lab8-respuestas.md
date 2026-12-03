@@ -177,4 +177,10 @@ Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T173136Z_C15_diagnosticar.
 
 ## Parte E · Reflexión
 1. De los once casos ★, ¿cuál se parece más a algo que hayas visto en una aplicación real o en tus prácticas? ¿Qué harías distinto ahora?
+
+El que más se parece a algo que he visto es C04, la actualización perdida: un valor que no cuadraba cuando dos usuarios escribían a la vez. En el caso, tres ingresos de 100 € dejaron la cuenta 400 en 1100 en vez de 1300, y sin ningún error ni ninguna espera. Por eso cuesta tanto verlo: ninguna vista de bloqueos lo detecta y solo aparece si miras el código o los datos. Ahora no haría eso de leer el valor, calcular en la aplicación y escribirlo de vuelta. Si la cuenta cabe en SQL, usaría UPDATE ... SET saldo = saldo + x. Si hay que comprobar algo entre la lectura y la escritura, SELECT ... FOR UPDATE, sabiendo que pone a los ingresos en fila: en validar los tres tardaron 4 s. Y si el usuario se queda pensando delante de la pantalla, control optimista con una columna de versión, para no dejar filas bloqueadas como en C01. También probaría con varias sesiones a la vez, porque con una sola el fallo no sale nunca.
+Evidencia: docs/bitacora/lab8/evidencia/casos/20261203T172405Z_C04_entender.txt y docs/bitacora/lab8/evidencia/casos/20261203T172409Z_C04_validar.txt
+
 2. Un caso sin ★ (C07, C08, C10 o C11) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
+
+No hice ningún caso sin ★ en este laboratorio.

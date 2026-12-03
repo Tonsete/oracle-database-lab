@@ -129,3 +129,20 @@ ROLLBACK;
 - **Propósito (para qué lo necesitaba):** arreglar cada incidente después de diagnosticarlo con el PB-8 y medir cuánto undo necesita la carga del INC-805
 - **Qué hace (con mis palabras; línea a línea si es SQL corto):** En el INC-803, la primera línea termina la sesión de la cafetería con su SID y su SERIAL#. Su transacción se deshace y la baja que esperaba puede seguir. La segunda crea el índice que le faltaba a la FK MOVIMIENTO.ID_CUENTA, y con ONLINE no bloquea la tabla mientras se construye. En el INC-805, el COLUMN ... NEW_VALUE guarda en la variable fichero la ruta que devuelve el SELECT del fichero de UNDO_L8. El ALTER DATABASE DATAFILE usa esa ruta para que el fichero pueda crecer de 50 en 50 MB hasta 2 GB. El UPDATE es la misma carga del ticket, sin confirmar. El SELECT de V$TRANSACTION, unido a V$SESSION por TADDR y filtrado por mi propio SID, dice cuántos bloques (USED_UBLK) y registros (USED_UREC) de undo lleva mi transacción, y lo paso a MB con bloques de 8 KB. El ROLLBACK deshace la carga para que la tabla quede como estaba.
 - **Evidencia de ejecución (archivo de docs/bitacora/lab8/evidencia con mi cabecera):** docs/bitacora/lab8/evidencia/incidentes/20261203T173748Z_INC-803_verificar.txt y docs/bitacora/lab8/evidencia/incidentes/20261203T174040Z_INC-805_verificar.txt
+
+## Entrada 4
+- **Herramienta:** Claude
+- **Prompt (literal, copiado tal cual):**
+```text
+[FALLO] objetos inválidos en U8: hay '1', se esperaba '0'  -> repasa caso8 --preparar o recompila tu arreglo
+```
+- **Código recibido (el fragmento, o la ruta del archivo donde está):**
+```sql
+SELECT object_name, object_type, status FROM dba_objects WHERE owner = 'U8' AND status = 'INVALID';
+EXEC DBMS_UTILITY.COMPILE_SCHEMA(schema => 'U8', compile_all => FALSE)
+SELECT name, type, line, text FROM dba_errors WHERE owner = 'U8';
+```
+- **Dónde lo usé (parte, script o pregunta):** Parte E, verificación final, como SYSDBA en FREEPDB1 (docker exec ... sqlplus / as sysdba)
+- **Propósito (para qué lo necesitaba):** quitar el FALLO de objetos inválidos en U8 que dio scripts/lab8/09-verificacion-final.sh
+- **Qué hace (con mis palabras; línea a línea si es SQL corto):** El primer SELECT busca los objetos de U8 con STATUS = INVALID, y salió el procedimiento L8_PAGAR. Se quedó inválido porque el observar de C09 hizo un ALTER TABLE sobre PAGO_PENDIENTE, y L8_PAGAR hace un INSERT en esa tabla. Cuando una tabla cambia, Oracle marca como inválido el PL/SQL que depende de ella hasta que se recompila. DBMS_UTILITY.COMPILE_SCHEMA con compile_all => FALSE recompila solo los objetos inválidos de U8. Después repetí el SELECT y el de DBA_ERRORS, y los dos salieron vacíos, así que L8_PAGAR compiló sin errores.
+- **Evidencia de ejecución (archivo de docs/bitacora/lab8/evidencia con mi cabecera):** docs/bitacora/lab8/evidencia/09-verificacion-final.txt, donde la línea «objetos inválidos en U8 (0)» sale en OK
