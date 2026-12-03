@@ -4,3 +4,4 @@ scripts/t6/salidas/
 
 # pfiles y archivos de la base: fuera de Git
 *.ora
+scripts/t8/salidas/
